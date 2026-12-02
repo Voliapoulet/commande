@@ -94,6 +94,7 @@ label.f .opt,.opt{font-weight:400;color:var(--muted);font-size:13px}
 .sugg li:first-child{border-top:0}
 .sugg li:hover,.sugg li[aria-selected="true"]{background:var(--surface2)}
 .sugg small{display:block;color:var(--muted);font-size:13px}
+#ssugg{max-height:260px;overflow-y:auto}
 .pinbox{margin-top:14px;padding:14px;border:1px dashed var(--border);border-radius:12px;background:var(--bg)}
 .pinbox p{margin:0 0 10px;font-size:14px;color:var(--muted)}
 .pinstate{font-size:14px;margin-top:8px}
@@ -226,8 +227,10 @@ footer{color:var(--muted);font-size:12px;margin-top:6px;text-align:center}
       <select class="in" id="f-quartier"></select>
     </div>
     <label class="f" for="f-street">Rue</label>
-    <input class="in" id="f-street" maxlength="120" autocomplete="off" list="streetlist" placeholder="ex. Anfield Road">
-    <datalist id="streetlist"></datalist>
+    <div class="fieldwrap">
+      <input class="in" id="f-street" maxlength="120" autocomplete="off" placeholder="ex. Anfield Road" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ssugg">
+      <ul class="sugg" id="ssugg" role="listbox" aria-label="Rues"></ul>
+    </div>
     <p class="errmsg" aria-live="polite" id="e-street"></p>
     <div id="streetwa" class="row" style="margin:0 0 8px" hidden></div>
     <div id="quartierfix" class="row" style="margin:0 0 8px;flex-wrap:wrap" hidden></div>
@@ -892,7 +895,7 @@ function buildIndex() {
 const tokens = s => norm(s).split(" ").filter(Boolean);
 function tokPrefix(qt, words) { return qt.every(t => words.some(w => w.startsWith(t))); }
 
-function search(q) {
+function search(q, villagesOnly) {
   const out = [], qn = norm(q), qt = tokens(q);
   const c = parseCoords(q);
   if (c) out.push({ score: -1, loc: { kind: "coords", label: `Location ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`, lat: c.lat, lon: c.lon, h: 0 }, s1: "Use this location", s2: `${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}` });
@@ -908,7 +911,7 @@ function search(q) {
         if (s !== null && (sc === null || s < sc)) sc = s;
       }
       if (sc !== null) vill.push({ sc, e });
-    } else {
+    } else if (!villagesOnly) {
       const w = (e.key + " " + e.area).split(" ");
       if (tokPrefix(qt, w)) str.push({ sc: (e.key.startsWith(qn) ? 3 : 4), e });
     }
@@ -1151,6 +1154,40 @@ const DAY_FR = { Sunday: "dimanche", Monday: "lundi", Tuesday: "mardi", Wednesda
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 const MAX_PIN_ACCURACY_M = 150;   // a GPS fix less precise than this is refused
 
+// texts used by the shared block below (the staff page has the same keys in English)
+const TXT = {
+  pinFarRemoved: "La position exacte a été retirée car elle est loin du village/ville choisi.",
+  streetFirst: "Merci de choisir d'abord votre village/ville.",
+  streetLockedPh: "Choisissez d'abord votre village/ville", streetPh: "ex. Anfield Road",
+  also: "Aussi :", notListed: "Absent de notre liste", notListedHelp: "Vérifiez l'orthographe, ou indiquez votre position exacte ci-dessous.",
+  checkOnMap: "Vérifier sur la carte", centre: "(centre)",
+  pinAdded: (lat, lon, acc) => `✓ Position ajoutée (${lat}, ${lon}${acc ? `, ± ${acc} m` : ""}).`,
+  geoUnavailable: "La localisation n'est pas disponible sur cet appareil — collez plutôt votre position depuis Google Maps.",
+  geoSearching: "Recherche de votre position… (jusqu'à 15 secondes)",
+  geoImprecise: acc => `Position trop imprécise (± ${acc} m). Activez le GPS et réessayez dehors, ou collez votre position depuis Google Maps.`,
+  geoFailed: "Impossible d'obtenir votre position ici — collez-la plutôt depuis Google Maps.",
+  coordsInvalid: "Ces nombres ne correspondent pas à un lieu à Maurice (il faut au moins 3 chiffres après la virgule). Exemple : -20.0574, 57.5521",
+  streetEmpty: "Merci d'indiquer le nom de votre rue (ex. Anfield Road).",
+  streetOnly: "Merci d'écrire seulement le nom de la rue",
+  isQuartierOf: (q, town) => `${q} est un quartier de ${town}`, isPlace: q => `${q} est un village/ville`,
+  namedOne: what => `Merci d'écrire seulement le nom de la rue. ${what} : voulez-vous le choisir ?`,
+  namedMany: list => `Merci d'écrire seulement le nom de la rue. Vous avez écrit ${list} : voulez-vous choisir l'un d'eux ?`,
+  streetIncomplete: "Merci d'écrire le nom complet de votre rue (ex. Anfield Road), pas seulement « Road », « Rue » ou un numéro.",
+  streetConflict: (list, v) => `Votre rue mentionne ${list}, mais le village/ville choisi est ${v}. Merci de corriger la rue ou le village/ville.`,
+  otherQuartierOne: (name, q, here) => `« ${name} » se trouve dans le quartier ${q}, pas ${prepA(here)}. Voulez-vous changer de quartier ?`,
+  otherQuartierMany: (name, town, list) => `« ${name} » se trouve dans plusieurs quartiers de ${town} : ${list}. Choisissez votre quartier :`,
+  foundIn: (n, list) => ` Nous la trouvons dans ${n > 1 ? "ces villages/villes" : "ce village/ville"} : ${list}`,
+  notFound: (t, place, elsewhere) => `Nous ne trouvons pas « ${t} » ${prepA(place)}.${elsewhere} Vérifiez la rue et le village/ville, ou choisissez votre rue dans les suggestions. Si votre adresse est correcte, appuyez sur « Vérifier la livraison » : notre service commercial vérifiera votre adresse avant de confirmer.`,
+  yesChoose: "Oui, choisir", writeStreetNow: "Merci d'écrire maintenant le nom de votre rue.",
+  waHelp: "Besoin d'aide ? Écrivez-nous sur WhatsApp",
+  waStreetMsg: (street, village, name, biz, phone) => `Bonjour ${ORDER.brand}, je souhaite commander mais ma rue n'est pas reconnue sur la page de commande.\nRue : ${street}\nVillage/ville : ${village}\nNom : ${name}${biz ? " (" + biz + ")" : ""}\nTéléphone : ${phone}`,
+  yourPosition: "votre position exacte", and: "et",
+};
+
+/*STEP1-START*/
+// ===== Shared with the staff Delivery Checker (copied there by tools/build_app.py) =====
+// Village/ville + Quartier + Rue + exact position, the street rules and the delivery decision.
+// Texts come from TXT (French here, English on the staff page). Edit this block only in order-template.html.
 // ---------- time in Mauritius (UTC+4, no summer time) ----------
 const MU_OFFSET = 4 * 3600e3;
 let clockSkew = 0;   // set from the server's time when the phone's clock is more than 2 minutes off
@@ -1172,6 +1209,456 @@ function deliveryDates(dayNames, count) {
   return out;
 }
 const hourTxt = h => h + " h";
+
+function frSpace(t) { return String(t || "").replace(/ ([?:;!»])/g, "\u00a0$1").replace(/« /g, "«\u00a0"); }
+function err(id, msg) {
+  W("e-" + id).textContent = frSpace(msg);
+  const f = W("f-" + id);
+  if (f) { f.classList.toggle("err", !!msg); f.setAttribute("aria-invalid", msg ? "true" : "false"); f.setAttribute("aria-describedby", "e-" + id); }
+}
+let VS = [], vsel = -1;
+// the town a place belongs to (TOWNS in the data), e.g. Holyrood -> Vacoas-Phoenix
+let TOWN_OF = null;
+function townOf(p) {
+  if (!TOWN_OF) {
+    TOWN_OF = new Map();
+    const T = typeof TOWNS === "object" && TOWNS ? TOWNS : {};
+    for (const [town, names] of Object.entries(T)) for (const n of names) { const q = M.byName.get(norm(n)); if (q) TOWN_OF.set(q, town); }
+  }
+  return p ? TOWN_OF.get(p) || "" : "";
+}
+// the places of a town, and how a place is shown: "Vacoas-Phoenix (Highlands)"
+function townPlaces(town) {
+  const T = typeof TOWNS === "object" && TOWNS ? TOWNS : {};
+  return (T[town] || []).map(n => M.byName.get(norm(n))).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+}
+function sameAsTown(p, town) { return norm(p.name) === norm(town); }
+function bareName(p) { const t = townOf(p); return t ? p.name.replace(new RegExp("\\s*\\(" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\)$"), "") : p.name; }
+function placeAddr(p) { const t = townOf(p); return t && !sameAsTown(p, t) ? `${bareName(p)} (${t})` : p.name; }
+function placeLabel(p) { const t = townOf(p); return t && !sameAsTown(p, t) ? `${t} (${bareName(p)})` : p.name; }
+function villageFieldText(p) { return townOf(p) || p.name; }
+// the Quartier field: shown when the chosen place is a neighbourhood of a town
+function renderQuartier() {
+  const box = W("quartierbox"), sel = W("f-quartier"), p = st.place, town = p && townOf(p);
+  if (!town || townPlaces(town).length < 2) { box.hidden = true; return; }
+  sel.innerHTML = townPlaces(town).map(q => `<option value="${esc(q.name)}"${q === p ? " selected" : ""}>${esc(sameAsTown(q, town) ? q.name + " " + TXT.centre : q.name)}</option>`).join("");
+  box.hidden = false;
+}
+function quartierChanged() {
+  const q = M.byName.get(norm(W("f-quartier").value));
+  if (!q || q === st.place) return;
+  dropPinIfFar(q);
+  st.place = q; st.ignoreStreet = false; err("street", ""); W("streetwa").hidden = true; W("quartierfix").hidden = true; updateStreetLock(); saveForm();
+}
+// a street of the same town counts like a street of the chosen neighbourhood (towns are split into many map areas)
+function findStreetTown(text, p) {
+  const f = findStreet(text, p.name), town = townOf(p);
+  if (!town || f.rule === "in" || f.rule === "near" || !f.found) return f;
+  const g = f.found.find(x => { const q = M.byName.get(norm(x.area)); return q && townOf(q) === town; });
+  return g ? { rule: "near", loc: streetLoc(g.s), area: g.area, km: g.km, found: f.found } : f;
+}
+function townStreetNames(p) {
+  const town = townOf(p);
+  if (!town) return villageStreetNames(p.name);
+  return [...new Set(townPlaces(town).flatMap(q => villageStreetNames(q.name)))].sort((a, b) => a.localeCompare(b));
+}
+// a village typed in full (name or alias) counts without tapping the suggestion
+function exactVillage(text, found) {
+  const t = norm(text || ""); if (!t) return null;
+  const s = (found || search(text, true)).find(x => x.loc.kind === "village" && [x.loc.place.name].concat(x.loc.place.aliases || []).some(n => norm(n) === t));
+  return s ? s.loc.place : null;
+}
+// a shared position is kept when the village changes, unless it is more than 2 km from the new place
+function pinFar(p) { return !!(st.pin && p && Math.hypot(X(st.pin.lon) - p.x, Y(st.pin.lat) - p.y) - p.h > 2); }
+function dropPinIfFar(p) { if (pinFar(p)) clearPin(TXT.pinFarRemoved); }
+// the street can only be written once the village (or an exact position) is known
+const STREET_FIRST = TXT.streetFirst;
+function updateStreetLock() {
+  if (st.place) st.lastPlace = st.place;
+  const f = W("f-street"); if (!f) return;
+  const locked = !st.place && !st.pin;
+  f.readOnly = locked; f.classList.toggle("locked", locked);
+  f.placeholder = locked ? TXT.streetLockedPh : TXT.streetPh;
+  if (!locked && W("e-street").textContent === STREET_FIRST) err("street", "");
+}
+function streetLockedTap(e) {
+  if (st.place || st.pin) return;
+  err("street", STREET_FIRST); W("streetwa").hidden = true;
+  if (e && e.type === "click") W("f-village").focus();   // a tap moves to the village; Tab/typing only shows the message
+}
+function villageInput() {
+  const v = W("f-village").value;
+  // still the chosen place's town or label (e.g. one letter edited back): keep the quartier
+  if (!v.trim()) st.lastPlace = null;     // field emptied: a new client, forget the previous place
+  const last = st.place || st.lastPlace;   // the place last chosen, even if the text was edited in between
+  const keep = last && [villageFieldText(last), placeLabel(last), last.name].some(n => norm(n) === norm(v));
+  const found = v.trim() ? search(v, true) : [];
+  st.place = keep ? last : exactVillage(v, found);
+  if (st.place) err("village", "");
+  dropPinIfFar(st.place);
+  updateStreetLock(); renderQuartier();
+  VS = found.filter(s => s.loc.kind === "village").slice(0, 6);
+  if (!VS.length && norm(v).length >= 5) VS = fuzzyVillages(v);   // "Trilet" -> Triolet
+  vsel = VS.length ? 0 : -1; renderVS(true); saveForm();
+}
+// village names with a small spelling mistake ("Trilet", "Goodland")
+function fuzzyVillages(text) {
+  const t = norm(text), out = [];
+  for (const p of M.places) {
+    if ([p.name].concat(p.aliases || []).some(n => { const a = norm(n); return a.split(" ").length === t.split(" ").length && closeWord(a.replace(/ /g, ""), t.replace(/ /g, "")); }))
+      out.push({ loc: { kind: "village", label: p.name, lat: p.lat, lon: p.lon, h: p.h, place: p } });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+function closeVS() { VS = []; vsel = -1; renderVS(false); }
+function renderVS(typing) {
+  const ul = W("vsugg");
+  W("f-village").setAttribute("aria-expanded", VS.length ? "true" : "false");
+  if (vsel >= 0 && VS.length) W("f-village").setAttribute("aria-activedescendant", "vs" + vsel); else W("f-village").removeAttribute("aria-activedescendant");
+  ul.innerHTML = VS.map((s, i) => `<li role="option" id="vs${i}" data-i="${i}" aria-selected="${i === vsel}">${esc(placeLabel(s.loc.place))}${(al => al.length ? `<small>${esc(TXT.also)} ${esc(al.join(", "))}</small>` : "")(s.loc.place.aliases.filter(a => norm(a) !== norm(s.loc.place.name)))}</li>`).join("");
+  if (typing && W("f-village").value.trim() && !VS.length) ul.innerHTML = `<li aria-disabled="true">${esc(TXT.notListed)}<small>${esc(TXT.notListedHelp)}</small></li>`;
+}
+function pickVillage(i) {
+  const s = VS[i]; if (!s) return;
+  dropPinIfFar(s.loc.place);
+  st.place = s.loc.place; st.ignoreStreet = false; W("f-village").value = villageFieldText(s.loc.place); VS = []; renderVS(false); err("village", ""); err("street", ""); W("streetwa").hidden = true; updateStreetLock(); renderQuartier(); saveForm();
+  setTimeout(autoStreetCheck, 0);
+}
+
+// ---------- exact location (pin) ----------
+function pinBoxes() { return [W("pinstate"), W("pin2state")].filter(Boolean); }
+function pinMsg(text, ok, link) {
+  for (const b of pinBoxes()) {
+    b.className = "pinstate" + (ok ? " ok" : "");
+    b.textContent = text;
+    if (link) { const a = document.createElement("a"); a.href = link; a.target = "_blank"; a.rel = "noopener"; a.textContent = " " + TXT.checkOnMap; b.appendChild(a); }
+  }
+}
+function setPin(lat, lon, src, acc) {
+  if (W("e-street")) { err("street", ""); W("streetwa").hidden = true; W("quartierfix").hidden = true; }
+  setTimeout(updateStreetLock, 0);
+  if (typeof onPinChange === "function") setTimeout(onPinChange, 0);
+  st.pin = { lat, lon, src, acc: acc || null };
+  pinMsg(TXT.pinAdded(lat.toFixed(5), lon.toFixed(5), acc ? Math.round(acc) : 0), true,
+    `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(5)},${lon.toFixed(5)}`);
+}
+function clearPin(msg) { const had = !!st.pin; st.pin = null; if (W("f-coords")) W("f-coords").value = ""; pinMsg(msg || "", false); updateStreetLock(); if (had && typeof onPinChange === "function") onPinChange(); }
+function askLocation() {
+  const showPaste = () => { W("pastebox").hidden = false; if (W("paste2")) W("paste2").hidden = false; };
+  const fail = msg => { showPaste(); pinMsg(msg, false); };
+  if (!navigator.geolocation) return fail(TXT.geoUnavailable);
+  pinMsg(TXT.geoSearching, false);
+  navigator.geolocation.getCurrentPosition(
+    p => {
+      const acc = p.coords.accuracy || 9999;
+      if (acc > MAX_PIN_ACCURACY_M) return fail(TXT.geoImprecise(Math.round(acc)));
+      setPin(p.coords.latitude, p.coords.longitude, "gps", acc); saveForm(); if (st.step === 2) runCheck();
+    },
+    () => fail(TXT.geoFailed),
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+}
+function usePasted(text) {
+  const c = parseCoords(text || "");
+  if (c) { setPin(c.lat, c.lon, "pasted"); saveForm(); if (st.step === 2) runCheck(); return true; }
+  if ((text || "").trim()) pinMsg(TXT.coordsInvalid, false);
+  return false;
+}
+// The street must be a real street of the chosen village, and a town written in the street must be that village.
+// Returns the message to show, or "" when the street is fine.
+// A listed street of this village whose name is a generic word plus a letter ("Street D", "U Street").
+// Bare "Royal Road" / "Royal Street" stay refused (owner: the full name is needed).
+function listedLetterStreet(text, village) {
+  const words = x => streetWords(x).filter(w => !STREET_NOISE.has(w));
+  const tw = words(text);
+  if (!tw.some(w => /^[a-z]$/.test(w))) return false;   // only names with a single letter ("Street D", "U Street")
+  return villageStreetNames(village).some(n => {
+    const nw = words(n);   // a house number ("No 5 Street D") is ignored, a different street number is not
+    return tw.filter(w => !/^\d+$/.test(w) || nw.includes(w)).join(" ") === nw.join(" ");
+  });
+}
+// Owner's rules: a town written in the street must be the chosen village (blocked otherwise); a street we cannot
+// find in the village is shown once, and a second tap continues without a date (the sales team verifies).
+function streetProblem() {
+  st.streetUnknown = false; st.streetSoft = false; st.quartierOffer = null;
+  const t = W("f-street").value.trim();
+  if (!t) return TXT.streetEmpty;
+  const named = placesNamedInStreet(t, st.place && st.place.name);                          // the street box holds the street only (owner)
+  if (named.length) {
+    // a village/ville or quartier written in the street ("glen park"): say where it is and offer to choose it
+    const others = named.filter(x => x !== st.place);
+    if (!others.length) return TXT.streetOnly;
+    st.quartierOffer = others; st.offerKind = "named"; st.streetUnknown = true;
+    const what = q => townOf(q) && !sameAsTown(q, townOf(q)) ? TXT.isQuartierOf(q.name, townOf(q)) : TXT.isPlace(q.name);
+    return others.length === 1 ? TXT.namedOne(what(others[0])) : TXT.namedMany(joinFr(others.map(q => placeLabel(q))));
+  }
+  if (st.place && findStreet(t, st.place.name).rule === "in" && !exactElsewhere(t)) return "";   // a known street of this village (even "Mauritius Street")
+  if (st.place && listedLetterStreet(t, st.place.name)) return "";        // "Street D", "U Street" of this village
+  if (!streetHasName(t)) return TXT.streetIncomplete;
+  if (!st.place) return "";                                      // the village message is shown instead
+  const v = st.place.name;
+  const conf = streetPlaceConflict(t, v);
+  if (conf.length) { st.streetUnknown = true; return TXT.streetConflict(joinFr(conf.map(q => q.name)), v); }
+  if (st.pin) return "";                                         // an exact position is shared: the street is not needed to find the client
+  const f = { ...findStreet(t, v) }, town = townOf(st.place);   // a copy: the shared result is not changed
+  if (f.rule === "in" && town && f.loc.name && exactElsewhere(t)) {
+    const qs = exactInTown(t, town, st.place);
+    if (qs.length) { f.rule = "elsewhere"; f.found = qs.map(q => ({ area: q.name, s: [qs.streetName] })); f.found[0].s = [exactStreetName(t)]; }
+  }
+  if (f.rule === "in") return "";
+  // a street of another quartier of the same town: offer to switch the quartier (owner: never accepted as it is)
+  if (town && f.found) {
+    let name = bestFoundName(t, f.found);                          // the street's real name ("Abattoir Road" for "abatoir road")
+    let qs = exactInTown(name, town, st.place);                    // only the quartiers that have this very street
+    if (!qs.length) qs = [...new Set(f.found.map(x => M.byName.get(norm(x.area))).filter(q => q && q !== st.place && townOf(q) === town))];
+    if (qs.length) {
+      st.quartierOffer = qs; st.offerKind = "street";
+      return qs.length === 1 ? TXT.otherQuartierOne(name, qs[0].name, bareName(st.place)) : TXT.otherQuartierMany(name, town, joinFr(qs.map(q => q.name)));
+    }
+  }
+  if (f.rule === "near") return "";                             // just across the border of a village outside this town
+  if (!villageStreetNames(v).length) return "";                 // no street list for this village: cannot check
+  st.streetUnknown = true; st.streetSoft = true; st.streetKey = norm(t) + "|" + v;
+  if (st.streetAccepted === st.streetKey) return "";            // second tap: continue, the sales team verifies
+  const elsewhere = f.found && f.found.length ? TXT.foundIn(f.found.length, f.found.slice(0, 4).map(x => { const q = M.byName.get(norm(x.area)); return q ? placeLabel(q) : x.area; }).join(", ") + (f.found.length > 4 ? "…" : ".")) : "";
+  return TXT.notFound(t, placeAddr(st.place), elsewhere);
+}
+// the typed street, written as in our lists (numbers and Road/Lane kept), to compare exact names
+function exactKey(x) { return streetWords(x).filter(w => !STREET_NOISE.has(w)).join(" "); }
+let EXACT_IDX = null;   // exact street name -> its pieces (built once)
+function exactIndex() {
+  if (!EXACT_IDX) { EXACT_IDX = new Map(); for (const s of STREETS) { const k = exactKey(s[0]); if (!EXACT_IDX.has(k)) EXACT_IDX.set(k, []); EXACT_IDX.get(k).push(s); } }
+  return EXACT_IDX;
+}
+function exactInTown(t, town, except) {   // other quartiers of the town with this exact street name
+  const out = [];
+  for (const s of exactIndex().get(exactKey(t)) || []) { const q = M.byName.get(norm(STREET_AREAS[s[1]])); if (q && q !== except && townOf(q) === town && !out.includes(q)) out.push(q); }
+  return out;
+}
+// the client typed the exact name of a street of another quartier, and this quartier only has a similar one
+// ("Acacia 2" typed in Henrietta, which has "Acacia 5")
+function exactElsewhere(t) {
+  const town = st.place && townOf(st.place); if (!town) return false;
+  const f = findStreet(t, st.place.name);
+  if (f.rule !== "in" || exactKey(f.loc.name) === exactKey(t)) return false;
+  const here = (exactIndex().get(exactKey(t)) || []).some(x => norm(STREET_AREAS[x[1]]) === norm(st.place.name));   // exact name also here: fine
+  return !here && exactInTown(t, town, st.place).length > 0;
+}
+// among the streets found for what the client typed, the one closest to it (Road vs Lane, numbers, spelling)
+function bestFoundName(t, found) {
+  const tw = streetWords(t).filter(w => !STREET_NOISE.has(w));
+  let best = found[0].s[0], bs = -1;
+  for (const x of found) {
+    const n = x.s[0], nw = streetWords(n).filter(w => !STREET_NOISE.has(w));
+    const sc = tw.filter(w => nw.includes(w)).length * 3 + tw.filter(w => !nw.includes(w) && nw.some(v => closeWord(v, w))).length - Math.abs(nw.length - tw.length);
+    if (sc > bs) { bs = sc; best = n; }
+  }
+  return exactIndex().has(exactKey(t)) ? exactStreetName(t) : best;
+}
+function exactStreetName(t) { const l = exactIndex().get(exactKey(t)); return l ? l[0][0] : t; }
+// the street is checked by itself: 1 second after the client stops typing, when leaving the field or picking a
+// suggestion, and when the village or quartier changes (owner: no need to press "Vérifier la livraison" first)
+let streetTimer = null;
+function autoStreetCheck(e) {
+  const fromTimer = e === "timer";
+  clearTimeout(streetTimer);
+  const t = W("f-street").value.trim();
+  if (!t || (!st.place && !st.pin)) return;
+  const sp = streetProblem();
+  if (sp) { err("street", sp); if (st.streetSoft && fromTimer) st.streetAccepted = st.streetKey; }   // shown for a moment: the next "Vérifier" continues
+  else if (!st.streetSoft) err("street", "");
+  showStreetWhatsApp(); showQuartierFix();
+}
+// the street is in another quartier: one tap switches the quartier (the client confirms it)
+function showQuartierFix() {
+  const box = W("quartierfix"), qs = st.quartierOffer;
+  if (!qs || !qs.length || !W("e-street").textContent) { box.hidden = true; return; }
+  const kind = st.offerKind;
+  box.innerHTML = qs.map((q, i) => `<button class="btn ghost small" type="button" data-q="${i}">${qs.length === 1 ? TXT.yesChoose + " " : ""}${esc(kind === "named" ? placeLabel(q) : q.name)}</button>`).join("");
+  box.querySelectorAll("button").forEach(b => b.onclick = () => {
+    const q = qs[+b.dataset.q];
+    dropPinIfFar(q);
+    st.place = q; st.ignoreStreet = false; W("f-village").value = villageFieldText(q); renderQuartier();
+    err("street", ""); err("village", ""); box.hidden = true; W("streetwa").hidden = true; updateStreetLock();
+    if (kind === "named") {   // take the place name out of the street box; the client then writes or checks the street
+      const words = new Set(placesInText(W("f-street").value).mentions.filter(m => m.p === q).flatMap(m => m.key.split(" ")));
+      const rest = W("f-street").value.split(/[\s\-\u2013]+/).filter(w => !words.has(norm(w))).join(" ").replace(/^[\s,;-]+|[\s,;-]+$/g, "");
+      W("f-street").value = rest; saveForm();
+      if (rest) autoStreetCheck(); else { err("street", TXT.writeStreetNow); W("f-street").focus(); }
+      return;
+    }
+    saveForm(); step1Next();
+  });
+  box.hidden = false;
+}
+// street not recognised: the client can send the address on WhatsApp and the sales team checks it
+function showStreetWhatsApp() {
+  const box = W("streetwa");
+  if (!TXT.waHelp || !st.streetUnknown || !W("e-street").textContent) { box.hidden = true; return; }   // staff page: no WhatsApp help
+  const v = id => W("f-" + id).value.trim();
+  const msg = TXT.waStreetMsg(v("street"), st.place ? placeAddr(st.place) : v("village"), W("f-name") ? v("name") : "", W("f-biz") ? v("biz") : "", W("f-phone") ? v("phone") : "");
+  box.innerHTML = `<a class="btn wa small" href="https://wa.me/${ORDER.whatsapp}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${esc(TXT.waHelp)}</a>`;
+  box.hidden = false;
+}
+
+function nearestPlace(lat, lon) {
+  const x = X(lon), y = Y(lat); let best = null, bd = Infinity;
+  for (const p of M.places) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+function villageLoc() { return { kind: "village", label: placeAddr(st.place), lat: st.place.lat, lon: st.place.lon, h: st.place.h, place: st.place }; }
+function locate() {
+  st.streetFind = null;
+  if (st.pin) return { kind: "coords", label: TXT.yourPosition, lat: st.pin.lat, lon: st.pin.lon, h: 0 };
+  const streetTxt = W("f-street").value.trim();
+  if (st.place && streetTxt && !st.ignoreStreet) {
+    const f = st.streetFind = findStreetTown(streetTxt, st.place);   // in the village, its town, or just across its border
+    if (f.loc) return { ...f.loc, label: `${f.loc.name}, ${placeAddr(st.place)}` };
+  }
+  return villageLoc();
+}
+// French prepositions with place names that start with an article: à Le Hochet -> au Hochet
+function prepA(name) {
+  if (/^votre /.test(name)) return "à " + name;
+  if (/^Les /.test(name)) return "aux " + name.slice(4);
+  if (/^Le /.test(name)) return "au " + name.slice(3);
+  return "à " + name;
+}
+function prepDe(name, word) {
+  if (/^Les /.test(name)) return `${word} des ${name.slice(4)}`;
+  if (/^Le /.test(name)) return `${word} du ${name.slice(3)}`;
+  return `${word} de ${name}`;
+}
+const joinFr = a => a.length <= 1 ? (a[0] || "") : a.slice(0, -1).join(", ") + " " + TXT.and + " " + a[a.length - 1];
+const listDays = days => joinFr(days.map(x => DAY_FR[x] || x));
+
+// The answer for one place: direct YES (with days), "pending" (sales will check) or NO.
+function decide(loc, res) {
+  // with strictYes, only places truly on the route get a direct YES; others near a road are checked by sales.
+  // A GPS pin inside a stop village (or one named on a route) counts like that village.
+  let pinVillage = [];
+  if (loc.kind === "coords") {
+    const p = nearestPlace(loc.lat, loc.lon);
+    if (p && Math.hypot(X(loc.lon) - p.x, Y(loc.lat) - p.y) <= p.h) pinVillage = evaluate({ kind: "village", label: p.name, lat: p.lat, lon: p.lon, h: p.h, place: p });
+  }
+  const pinInStop = x => pinVillage.some(v => v.r.id === x.r.id && (v.isStop || v.named));
+  const onRoute = x => !ORDER.strictYes || x.isStop || x.named || x.viaZone || x.inStopVillage || pinInStop(x);
+  const yesFixed = res.filter(x => x.status === "yes" && x.r.days.length && onRoute(x));
+  const borderline = res.filter(x => x.status === "part" || x.status === "check" || (x.status === "yes" && (!x.r.days.length || !onRoute(x))));
+  const days = [...new Set(yesFixed.flatMap(x => x.r.days))].filter(d => DOW[d] !== undefined).sort((a, b) => ((DOW[a] + 6) % 7) - ((DOW[b] + 6) % 7));
+  return { yesFixed, borderline, days, kind: yesFixed.length ? "yes" : borderline.length ? "pending" : "no" };
+}
+const PENDING = { yesFixed: [], borderline: [true], days: [], kind: "pending" };
+// The street and the village the client wrote may disagree: never promise a date on an uncertain match.
+function streetVillageDecision(d) {
+  if (st.pin) {                                         // a position more than 2 km from the chosen village: sales checks
+    if (st.place && Math.hypot(X(st.pin.lon) - st.place.x, Y(st.pin.lat) - st.place.y) - st.place.h > 2) return PENDING;
+    return d;
+  }
+  streetProblem();
+  if (st.streetSoft) return PENDING;                    // street not found in this village (client confirmed): sales checks
+  const f = st.streetFind;
+  if (!f) return d;
+  const conf = streetPlaceConflict(W("f-street").value.trim(), st.place.name);
+  if (conf.length) {                                    // street names another town: if the answer there differs, sales checks
+    const differs = conf.some(q => { const l = { kind: "village", label: q.name, lat: q.lat, lon: q.lon, h: q.h, place: q }, qd = decide(l, evaluateLoc(l).res); return qd.kind !== d.kind || qd.days.join() !== d.days.join(); });
+    if (differs) return PENDING;
+  }
+  if (f.rule === "near") {                              // street just across the village border: both must agree
+    const v = villageLoc(), vd = decide(v, evaluateLoc(v).res);
+    if (d.kind === "yes" && vd.kind === "yes") {
+      const days = d.days.filter(x => vd.days.includes(x));
+      return days.length ? { ...d, days } : PENDING;
+    }
+    return d.kind === "no" && vd.kind === "no" ? d : PENDING;
+  }
+  if (f.rule === "far") {                               // street only in other villages: if the answer there differs, sales checks
+    const differs = f.found.some(c => { const l = streetLoc(c.s), e = evaluateLoc(l), cd = decide(e.loc, e.res); return cd.kind !== d.kind || cd.days.join() !== d.days.join(); });
+    return differs ? PENDING : d;
+  }
+  return d;
+}
+// ---------- street suggestions: our own vertical list (Android shows a <datalist> as a row of chips above the keyboard) ----------
+let SS = [], ssel = -1, ssFor = null, ssNames = [], ssNorm = [];
+function streetNamesHere() {
+  const key = st.place ? st.place.name : "";
+  if (ssFor !== key) {
+    ssFor = key;
+    ssNames = st.place ? villageStreetNames(st.place.name).filter(n => streetHasName(n) || listedLetterStreet(n, st.place.name)) : [];   // only the chosen quartier/village (owner)
+    ssNames = [...new Set(ssNames)].sort((a, b) => a.localeCompare(b, "fr"));
+    ssNorm = ssNames.map(norm);
+  }
+  return ssNames;
+}
+function streetSuggest() {
+  const f = W("f-street");
+  if (f.readOnly || document.activeElement !== f) { closeSS(); return; }
+  const names = streetNamesHere(), t = norm(f.value), tw = t.split(" ").filter(Boolean);
+  const a = [], b = [];
+  names.forEach((n, i) => {
+    const k = ssNorm[i];
+    if (!t) a.push(n);
+    else if (k === t) return;                                     // already written in full
+    else if (k.startsWith(t)) a.push(n);
+    else if (tw.every(w => k.split(" ").some(x => x.startsWith(w)))) b.push(n);
+  });
+  SS = a.concat(b).slice(0, 40); ssel = -1; renderSS();
+}
+function renderSS() {
+  const ul = W("ssugg"), f = W("f-street");
+  f.setAttribute("aria-expanded", SS.length ? "true" : "false");
+  if (ssel >= 0 && SS.length) f.setAttribute("aria-activedescendant", "ss" + ssel); else f.removeAttribute("aria-activedescendant");
+  ul.innerHTML = SS.map((n, i) => `<li role="option" id="ss${i}" data-s="${i}" aria-selected="${i === ssel}">${esc(n)}</li>`).join("");
+  if (ssel >= 0) { const li = W("ss" + ssel); if (li && li.scrollIntoView) li.scrollIntoView({ block: "nearest" }); }
+}
+function closeSS() { SS = []; ssel = -1; renderSS(); }
+function pickStreet(i) {
+  const n = SS[i]; if (n == null) return;
+  W("f-street").value = n; closeSS(); st.ignoreStreet = false;
+  err("street", ""); W("streetwa").hidden = true; W("quartierfix").hidden = true;
+  clearTimeout(streetTimer); saveForm(); autoStreetCheck();
+}
+
+// the village / quartier / street / position fields: same behaviour on both pages
+function wireStep1() {
+  W("f-quartier").addEventListener("change", () => { quartierChanged(); autoStreetCheck(); });
+  for (const ev of ["click", "keydown"]) W("f-street").addEventListener(ev, streetLockedTap);
+  W("f-village").addEventListener("blur", () => { if (st.place && !VS.length) W("f-village").value = villageFieldText(st.place); });
+  W("f-village").addEventListener("input", villageInput);
+  W("f-village").addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { vsel = Math.min(VS.length - 1, vsel + 1); renderVS(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { vsel = Math.max(0, vsel - 1); renderVS(); e.preventDefault(); }
+    else if (e.key === "Enter" && vsel >= 0) { pickVillage(vsel); e.preventDefault(); }
+  });
+  W("vsugg").addEventListener("click", e => { const li = e.target.closest("li[data-i]"); if (li) pickVillage(+li.dataset.i); });
+  W("f-village").addEventListener("keydown", e => { if (e.key === "Escape") closeVS(); });
+  W("f-village").addEventListener("blur", () => setTimeout(closeVS, 200));   // after a tap on a suggestion
+  for (const id of ["f-street", "f-coords"]) W(id).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (id === "f-coords") usePasted(W(id).value); else if (!(SS.length && ssel >= 0)) { clearTimeout(streetTimer); closeSS(); step1Next(); } } });
+  // the street message goes away as soon as the client starts correcting the street or the village
+  const clearStreetMsg = () => { err("street", ""); W("streetwa").hidden = true; W("quartierfix").hidden = true; };
+  W("f-street").addEventListener("input", () => { st.ignoreStreet = false; clearStreetMsg(); clearTimeout(streetTimer); streetTimer = setTimeout(() => { if (!(SS.length && document.activeElement === W("f-street"))) autoStreetCheck("timer"); }, 1000); });   // not while the client is still choosing from the list
+  W("f-street").addEventListener("change", autoStreetCheck);
+  W("f-village").addEventListener("input", clearStreetMsg);
+  W("f-street").addEventListener("focus", streetSuggest);
+  W("f-street").addEventListener("input", streetSuggest);
+  W("f-street").addEventListener("blur", () => setTimeout(closeSS, 200));
+  W("f-street").addEventListener("keydown", e => {
+    if (!SS.length) return;
+    if (e.key === "ArrowDown") { ssel = Math.min(SS.length - 1, ssel + 1); renderSS(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { ssel = Math.max(0, ssel - 1); renderSS(); e.preventDefault(); }
+    else if (e.key === "Escape") closeSS();
+    else if (e.key === "Enter" && ssel >= 0) { pickStreet(ssel); e.preventDefault(); e.stopImmediatePropagation(); }
+  });
+  W("ssugg").addEventListener("mousedown", e => e.preventDefault());   // keep the street field focused while tapping a name
+  W("ssugg").addEventListener("click", e => { const li = e.target.closest("li[data-s]"); if (li) pickStreet(+li.dataset.s); });
+  W("b-pin").onclick = askLocation;
+  W("f-coords").addEventListener("change", () => usePasted(W("f-coords").value));
+  W("use1").onclick = () => usePasted(W("f-coords").value);
+  W("f-coords").addEventListener("paste", () => setTimeout(() => usePasted(W("f-coords").value), 0));
+  W("n1").onclick = step1Next;
+}
+/*STEP1-END*/
+
 
 // ---------- form state kept for this visit only ----------
 const FIELDS = ["f-name", "f-type", "f-biz", "f-phone", "f-street", "f-village", "f-brnno"];
@@ -1225,277 +1712,6 @@ function phoneOk(v) {
   const d = v.replace(/[\s\-().]/g, "").replace(/^(00|\+)?230/, "");
   return /^5\d{7}$/.test(d);                                    // Mauritius mobile (WhatsApp): 8 digits starting with 5
 }
-function frSpace(t) { return String(t || "").replace(/ ([?:;!»])/g, "\u00a0$1").replace(/« /g, "«\u00a0"); }
-function err(id, msg) {
-  W("e-" + id).textContent = frSpace(msg);
-  const f = W("f-" + id);
-  if (f) { f.classList.toggle("err", !!msg); f.setAttribute("aria-invalid", msg ? "true" : "false"); f.setAttribute("aria-describedby", "e-" + id); }
-}
-let VS = [], vsel = -1;
-// the town a place belongs to (TOWNS in the data), e.g. Holyrood -> Vacoas-Phoenix
-let TOWN_OF = null;
-function townOf(p) {
-  if (!TOWN_OF) {
-    TOWN_OF = new Map();
-    const T = typeof TOWNS === "object" && TOWNS ? TOWNS : {};
-    for (const [town, names] of Object.entries(T)) for (const n of names) { const q = M.byName.get(norm(n)); if (q) TOWN_OF.set(q, town); }
-  }
-  return p ? TOWN_OF.get(p) || "" : "";
-}
-// the places of a town, and how a place is shown: "Vacoas-Phoenix (Highlands)"
-function townPlaces(town) {
-  const T = typeof TOWNS === "object" && TOWNS ? TOWNS : {};
-  return (T[town] || []).map(n => M.byName.get(norm(n))).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
-}
-function sameAsTown(p, town) { return norm(p.name) === norm(town); }
-function bareName(p) { const t = townOf(p); return t ? p.name.replace(new RegExp("\\s*\\(" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\)$"), "") : p.name; }
-function placeAddr(p) { const t = townOf(p); return t && !sameAsTown(p, t) ? `${bareName(p)} (${t})` : p.name; }
-function placeLabel(p) { const t = townOf(p); return t && !sameAsTown(p, t) ? `${t} (${bareName(p)})` : p.name; }
-function villageFieldText(p) { return townOf(p) || p.name; }
-// the Quartier field: shown when the chosen place is a neighbourhood of a town
-function renderQuartier() {
-  const box = W("quartierbox"), sel = W("f-quartier"), p = st.place, town = p && townOf(p);
-  if (!town || townPlaces(town).length < 2) { box.hidden = true; return; }
-  sel.innerHTML = townPlaces(town).map(q => `<option value="${esc(q.name)}"${q === p ? " selected" : ""}>${esc(sameAsTown(q, town) ? q.name + " (centre)" : q.name)}</option>`).join("");
-  box.hidden = false;
-}
-function quartierChanged() {
-  const q = M.byName.get(norm(W("f-quartier").value));
-  if (!q || q === st.place) return;
-  dropPinIfFar(q);
-  st.place = q; st.ignoreStreet = false; err("street", ""); W("streetwa").hidden = true; W("quartierfix").hidden = true; updateStreetLock(); saveForm();
-}
-// a street of the same town counts like a street of the chosen neighbourhood (towns are split into many map areas)
-function findStreetTown(text, p) {
-  const f = findStreet(text, p.name), town = townOf(p);
-  if (!town || f.rule === "in" || f.rule === "near" || !f.found) return f;
-  const g = f.found.find(x => { const q = M.byName.get(norm(x.area)); return q && townOf(q) === town; });
-  return g ? { rule: "near", loc: streetLoc(g.s), area: g.area, km: g.km, found: f.found } : f;
-}
-function townStreetNames(p) {
-  const town = townOf(p);
-  if (!town) return villageStreetNames(p.name);
-  return [...new Set(townPlaces(town).flatMap(q => villageStreetNames(q.name)))].sort((a, b) => a.localeCompare(b));
-}
-// a village typed in full (name or alias) counts without tapping the suggestion
-function exactVillage(text, found) {
-  const t = norm(text || ""); if (!t) return null;
-  const s = (found || search(text)).find(x => x.loc.kind === "village" && [x.loc.place.name].concat(x.loc.place.aliases || []).some(n => norm(n) === t));
-  return s ? s.loc.place : null;
-}
-// a shared position is kept when the village changes, unless it is more than 2 km from the new place
-function pinFar(p) { return !!(st.pin && p && Math.hypot(X(st.pin.lon) - p.x, Y(st.pin.lat) - p.y) - p.h > 2); }
-function dropPinIfFar(p) { if (pinFar(p)) clearPin("La position exacte a été retirée car elle est loin du village/ville choisi."); }
-// the street can only be written once the village (or an exact position) is known
-const STREET_FIRST = "Merci de choisir d'abord votre village/ville.";
-function updateStreetLock() {
-  if (st.place) st.lastPlace = st.place;
-  const f = W("f-street"); if (!f) return;
-  const locked = !st.place && !st.pin;
-  f.readOnly = locked; f.classList.toggle("locked", locked);
-  f.placeholder = locked ? "Choisissez d'abord votre village/ville" : "ex. Anfield Road";
-  if (!locked && W("e-street").textContent === STREET_FIRST) err("street", "");
-}
-function streetLockedTap(e) {
-  if (st.place || st.pin) return;
-  err("street", STREET_FIRST); W("streetwa").hidden = true;
-  if (e && e.type === "click") W("f-village").focus();   // a tap moves to the village; Tab/typing only shows the message
-}
-function villageInput() {
-  const v = W("f-village").value;
-  // still the chosen place's town or label (e.g. one letter edited back): keep the quartier
-  const last = st.place || st.lastPlace;   // the place last chosen, even if the text was edited in between
-  const keep = last && [villageFieldText(last), placeLabel(last), last.name].some(n => norm(n) === norm(v));
-  const found = v.trim() ? search(v) : [];
-  st.place = keep ? last : exactVillage(v, found);
-  dropPinIfFar(st.place);
-  updateStreetLock(); renderQuartier();
-  VS = found.filter(s => s.loc.kind === "village").slice(0, 6);
-  vsel = VS.length ? 0 : -1; renderVS(true); saveForm();
-}
-function renderVS(typing) {
-  const ul = W("vsugg");
-  W("f-village").setAttribute("aria-expanded", VS.length ? "true" : "false");
-  if (vsel >= 0 && VS.length) W("f-village").setAttribute("aria-activedescendant", "vs" + vsel); else W("f-village").removeAttribute("aria-activedescendant");
-  ul.innerHTML = VS.map((s, i) => `<li role="option" id="vs${i}" data-i="${i}" aria-selected="${i === vsel}">${esc(placeLabel(s.loc.place))}${(al => al.length ? `<small>Aussi : ${esc(al.join(", "))}</small>` : "")(s.loc.place.aliases.filter(a => norm(a) !== norm(s.loc.place.name)))}</li>`).join("");
-  if (typing && W("f-village").value.trim() && !VS.length) ul.innerHTML = `<li aria-disabled="true">Absent de notre liste<small>Vérifiez l'orthographe, ou indiquez votre position exacte ci-dessous.</small></li>`;
-}
-function pickVillage(i) {
-  const s = VS[i]; if (!s) return;
-  dropPinIfFar(s.loc.place);
-  st.place = s.loc.place; st.ignoreStreet = false; W("f-village").value = villageFieldText(s.loc.place); VS = []; renderVS(false); err("village", ""); err("street", ""); W("streetwa").hidden = true; updateStreetLock(); renderQuartier(); saveForm();
-  setTimeout(autoStreetCheck, 0);
-}
-
-// ---------- exact location (pin) ----------
-function pinBoxes() { return [W("pinstate"), W("pin2state")].filter(Boolean); }
-function pinMsg(text, ok, link) {
-  for (const b of pinBoxes()) {
-    b.className = "pinstate" + (ok ? " ok" : "");
-    b.textContent = text;
-    if (link) { const a = document.createElement("a"); a.href = link; a.target = "_blank"; a.rel = "noopener"; a.textContent = " Vérifier sur la carte"; b.appendChild(a); }
-  }
-}
-function setPin(lat, lon, src, acc) {
-  if (W("e-street")) { err("street", ""); W("streetwa").hidden = true; }
-  setTimeout(updateStreetLock, 0);
-  st.pin = { lat, lon, src, acc: acc || null };
-  pinMsg(`✓ Position ajoutée (${lat.toFixed(5)}, ${lon.toFixed(5)}${acc ? `, ± ${Math.round(acc)} m` : ""}).`, true,
-    `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(5)},${lon.toFixed(5)}`);
-}
-function clearPin(msg) { st.pin = null; if (W("f-coords")) W("f-coords").value = ""; pinMsg(msg || "", false); updateStreetLock(); }
-function askLocation() {
-  const showPaste = () => { W("pastebox").hidden = false; if (W("paste2")) W("paste2").hidden = false; };
-  const fail = msg => { showPaste(); pinMsg(msg, false); };
-  if (!navigator.geolocation) return fail("La localisation n'est pas disponible sur cet appareil — collez plutôt votre position depuis Google Maps.");
-  pinMsg("Recherche de votre position… (jusqu'à 15 secondes)", false);
-  navigator.geolocation.getCurrentPosition(
-    p => {
-      const acc = p.coords.accuracy || 9999;
-      if (acc > MAX_PIN_ACCURACY_M) return fail(`Position trop imprécise (± ${Math.round(acc)} m). Activez le GPS et réessayez dehors, ou collez votre position depuis Google Maps.`);
-      setPin(p.coords.latitude, p.coords.longitude, "gps", acc); saveForm(); if (st.step === 2) runCheck();
-    },
-    () => fail("Impossible d'obtenir votre position ici — collez-la plutôt depuis Google Maps."),
-    { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
-}
-function usePasted(text) {
-  const c = parseCoords(text || "");
-  if (c) { setPin(c.lat, c.lon, "pasted"); saveForm(); if (st.step === 2) runCheck(); return true; }
-  if ((text || "").trim()) pinMsg("Ces nombres ne correspondent pas à un lieu à Maurice. Exemple : -20.0574, 57.5521", false);
-  return false;
-}
-// The street must be a real street of the chosen village, and a town written in the street must be that village.
-// Returns the message to show, or "" when the street is fine.
-// A listed street of this village whose name is a generic word plus a letter ("Street D", "U Street").
-// Bare "Royal Road" / "Royal Street" stay refused (owner: the full name is needed).
-function listedLetterStreet(text, village) {
-  const words = x => streetWords(x).filter(w => !STREET_NOISE.has(w));
-  const tw = words(text);
-  if (!tw.some(w => /^[a-z]$/.test(w))) return false;   // only names with a single letter ("Street D", "U Street")
-  return villageStreetNames(village).some(n => {
-    const nw = words(n);   // a house number ("No 5 Street D") is ignored, a different street number is not
-    return tw.filter(w => !/^\d+$/.test(w) || nw.includes(w)).join(" ") === nw.join(" ");
-  });
-}
-// Owner's rules: a town written in the street must be the chosen village (blocked otherwise); a street we cannot
-// find in the village is shown once, and a second tap continues without a date (the sales team verifies).
-function streetProblem() {
-  st.streetUnknown = false; st.streetSoft = false; st.quartierOffer = null;
-  const t = W("f-street").value.trim();
-  if (!t) return "Merci d'indiquer le nom de votre rue (ex. Anfield Road).";
-  const named = placesNamedInStreet(t, st.place && st.place.name);                          // the street box holds the street only (owner)
-  if (named.length) {
-    // a village/ville or quartier written in the street ("glen park"): say where it is and offer to choose it
-    const others = named.filter(x => x !== st.place);
-    if (!others.length) return "Merci d'écrire seulement le nom de la rue";
-    st.quartierOffer = others; st.offerKind = "named"; st.streetUnknown = true;
-    const what = q => townOf(q) && !sameAsTown(q, townOf(q)) ? `${q.name} est un quartier de ${townOf(q)}` : `${q.name} est un village/ville`;
-    return others.length === 1
-      ? `Merci d'écrire seulement le nom de la rue. ${what(others[0])} : voulez-vous le choisir ?`
-      : `Merci d'écrire seulement le nom de la rue. Vous avez écrit ${joinFr(others.map(q => placeLabel(q)))} : voulez-vous choisir l'un d'eux ?`;
-  }
-  if (st.place && findStreet(t, st.place.name).rule === "in" && !exactElsewhere(t)) return "";   // a known street of this village (even "Mauritius Street")
-  if (st.place && listedLetterStreet(t, st.place.name)) return "";        // "Street D", "U Street" of this village
-  if (!streetHasName(t)) return "Merci d'écrire le nom complet de votre rue (ex. Anfield Road), pas seulement « Road », « Rue » ou un numéro.";
-  if (!st.place) return "";                                      // the village message is shown instead
-  const v = st.place.name;
-  const conf = streetPlaceConflict(t, v);
-  if (conf.length) { st.streetUnknown = true; return `Votre rue mentionne ${joinFr(conf.map(q => q.name))}, mais le village/ville choisi est ${v}. Merci de corriger la rue ou le village/ville.`; }
-  if (st.pin) return "";                                         // an exact position is shared: the street is not needed to find the client
-  const f = { ...findStreet(t, v) }, town = townOf(st.place);   // a copy: the shared result is not changed
-  if (f.rule === "in" && town && f.loc.name && exactElsewhere(t)) {
-    const qs = exactInTown(t, town, st.place);
-    if (qs.length) { f.rule = "elsewhere"; f.found = qs.map(q => ({ area: q.name, s: [qs.streetName] })); f.found[0].s = [exactStreetName(t)]; }
-  }
-  if (f.rule === "in") return "";
-  // a street of another quartier of the same town: offer to switch the quartier (owner: never accepted as it is)
-  if (town && f.found) {
-    const qs = [...new Set(f.found.map(x => M.byName.get(norm(x.area))).filter(q => q && q !== st.place && townOf(q) === town))];
-    if (qs.length) {
-      st.quartierOffer = qs; st.offerKind = "street";
-      const name = f.found[0].s[0];                                // the street's real name ("Abattoir Road" for "abatoir road")
-      return qs.length === 1
-        ? `« ${name} » se trouve dans le quartier ${qs[0].name}, pas ${prepA(bareName(st.place))}. Voulez-vous changer de quartier ?`
-        : `« ${name} » se trouve dans plusieurs quartiers de ${town} : ${joinFr(qs.map(q => q.name))}. Choisissez votre quartier :`;
-    }
-  }
-  if (f.rule === "near") return "";                             // just across the border of a village outside this town
-  if (!villageStreetNames(v).length) return "";                 // no street list for this village: cannot check
-  st.streetUnknown = true; st.streetSoft = true; st.streetKey = norm(t) + "|" + v;
-  if (st.streetAccepted === st.streetKey) return "";            // second tap: continue, the sales team verifies
-  const elsewhere = f.found && f.found.length ? ` Nous la trouvons dans ${f.found.length > 1 ? "ces villages/villes" : "ce village/ville"} : ${f.found.slice(0, 4).map(x => { const q = M.byName.get(norm(x.area)); return q ? placeLabel(q) : x.area; }).join(", ")}${f.found.length > 4 ? "…" : "."}` : "";
-  return `Nous ne trouvons pas « ${t} » ${prepA(placeAddr(st.place))}.${elsewhere} Vérifiez la rue et le village/ville, ou choisissez votre rue dans les suggestions. Si votre adresse est correcte, appuyez sur « Vérifier la livraison » : notre service commercial vérifiera votre adresse avant de confirmer.`;
-}
-// the typed street, written as in our lists (numbers and Road/Lane kept), to compare exact names
-function exactKey(x) { return streetWords(x).filter(w => !STREET_NOISE.has(w)).join(" "); }
-let EXACT_IDX = null;   // exact street name -> its pieces (built once)
-function exactIndex() {
-  if (!EXACT_IDX) { EXACT_IDX = new Map(); for (const s of STREETS) { const k = exactKey(s[0]); if (!EXACT_IDX.has(k)) EXACT_IDX.set(k, []); EXACT_IDX.get(k).push(s); } }
-  return EXACT_IDX;
-}
-function exactInTown(t, town, except) {   // other quartiers of the town with this exact street name
-  const out = [];
-  for (const s of exactIndex().get(exactKey(t)) || []) { const q = M.byName.get(norm(STREET_AREAS[s[1]])); if (q && q !== except && townOf(q) === town && !out.includes(q)) out.push(q); }
-  return out;
-}
-// the client typed the exact name of a street of another quartier, and this quartier only has a similar one
-// ("Acacia 2" typed in Henrietta, which has "Acacia 5")
-function exactElsewhere(t) {
-  const town = st.place && townOf(st.place); if (!town) return false;
-  const f = findStreet(t, st.place.name);
-  if (f.rule !== "in" || exactKey(f.loc.name) === exactKey(t)) return false;
-  const here = (exactIndex().get(exactKey(t)) || []).some(x => norm(STREET_AREAS[x[1]]) === norm(st.place.name));   // exact name also here: fine
-  return !here && exactInTown(t, town, st.place).length > 0;
-}
-function exactStreetName(t) { const l = exactIndex().get(exactKey(t)); return l ? l[0][0] : t; }
-// the street is checked by itself: 1 second after the client stops typing, when leaving the field or picking a
-// suggestion, and when the village or quartier changes (owner: no need to press "Vérifier la livraison" first)
-let streetTimer = null;
-function autoStreetCheck(e) {
-  const fromTimer = e === "timer";
-  clearTimeout(streetTimer);
-  const t = W("f-street").value.trim();
-  if (!t || (!st.place && !st.pin)) return;
-  const sp = streetProblem();
-  if (sp) { err("street", sp); if (st.streetSoft && fromTimer) st.streetAccepted = st.streetKey; }   // shown for a moment: the next "Vérifier" continues
-  else if (!st.streetSoft) err("street", "");
-  showStreetWhatsApp(); showQuartierFix();
-}
-// the street is in another quartier: one tap switches the quartier (the client confirms it)
-function showQuartierFix() {
-  const box = W("quartierfix"), qs = st.quartierOffer;
-  if (!qs || !qs.length || !W("e-street").textContent) { box.hidden = true; return; }
-  const kind = st.offerKind;
-  box.innerHTML = qs.map((q, i) => `<button class="btn ghost small" type="button" data-q="${i}">${qs.length === 1 ? "Oui, choisir " : ""}${esc(kind === "named" ? placeLabel(q) : q.name)}</button>`).join("");
-  box.querySelectorAll("button").forEach(b => b.onclick = () => {
-    const q = qs[+b.dataset.q];
-    dropPinIfFar(q);
-    st.place = q; st.ignoreStreet = false; W("f-village").value = villageFieldText(q); renderQuartier();
-    err("street", ""); err("village", ""); box.hidden = true; W("streetwa").hidden = true; updateStreetLock();
-    if (kind === "named") {   // take the place name out of the street box; the client then writes or checks the street
-      const words = new Set(placesInText(W("f-street").value).mentions.filter(m => m.p === q).flatMap(m => m.key.split(" ")));
-      const rest = W("f-street").value.split(/[\s\-\u2013]+/).filter(w => !words.has(norm(w))).join(" ").replace(/^[\s,;-]+|[\s,;-]+$/g, "");
-      W("f-street").value = rest; saveForm();
-      if (rest) autoStreetCheck(); else { err("street", "Merci d'écrire maintenant le nom de votre rue."); W("f-street").focus(); }
-      return;
-    }
-    saveForm(); step1Next();
-  });
-  box.hidden = false;
-}
-// street not recognised: the client can send the address on WhatsApp and the sales team checks it
-function showStreetWhatsApp() {
-  const box = W("streetwa");
-  if (!st.streetUnknown || !W("e-street").textContent) { box.hidden = true; return; }
-  const v = id => W("f-" + id).value.trim();
-  const msg = `Bonjour ${ORDER.brand}, je souhaite commander mais ma rue n'est pas reconnue sur la page de commande.
-Rue : ${v("street")}
-Village/ville : ${st.place ? placeAddr(st.place) : v("village")}
-Nom : ${v("name")}${v("biz") ? " (" + v("biz") + ")" : ""}
-Téléphone : ${v("phone")}`;
-  box.innerHTML = `<a class="btn wa small" href="https://wa.me/${ORDER.whatsapp}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Besoin d'aide ? Écrivez-nous sur WhatsApp</a>`;
-  box.hidden = false;
-}
 // the same checks as step1Next, without showing messages
 function step1Valid() {
   const v = id => W("f-" + id).value.trim();
@@ -1524,36 +1740,6 @@ function step1Next() {
 }
 
 // ---------- step 2: delivery check ----------
-function nearestPlace(lat, lon) {
-  const x = X(lon), y = Y(lat); let best = null, bd = Infinity;
-  for (const p of M.places) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p; } }
-  return best;
-}
-function villageLoc() { return { kind: "village", label: placeAddr(st.place), lat: st.place.lat, lon: st.place.lon, h: st.place.h, place: st.place }; }
-function locate() {
-  st.streetFind = null;
-  if (st.pin) return { kind: "coords", label: "votre position exacte", lat: st.pin.lat, lon: st.pin.lon, h: 0 };
-  const streetTxt = W("f-street").value.trim();
-  if (st.place && streetTxt && !st.ignoreStreet) {
-    const f = st.streetFind = findStreetTown(streetTxt, st.place);   // in the village, its town, or just across its border
-    if (f.loc) return { ...f.loc, label: `${f.loc.name}, ${placeAddr(st.place)}` };
-  }
-  return villageLoc();
-}
-// French prepositions with place names that start with an article: à Le Hochet -> au Hochet
-function prepA(name) {
-  if (/^votre /.test(name)) return "à " + name;
-  if (/^Les /.test(name)) return "aux " + name.slice(4);
-  if (/^Le /.test(name)) return "au " + name.slice(3);
-  return "à " + name;
-}
-function prepDe(name, word) {
-  if (/^Les /.test(name)) return `${word} des ${name.slice(4)}`;
-  if (/^Le /.test(name)) return `${word} du ${name.slice(3)}`;
-  return `${word} de ${name}`;
-}
-const joinFr = a => a.length <= 1 ? (a[0] || "") : a.slice(0, -1).join(", ") + " et " + a[a.length - 1];
-const listDays = days => joinFr(days.map(x => DAY_FR[x] || x));
 function addrLine(loc) {
   if (loc.kind === "street") return `<p class="sub" style="margin:0 0 12px">Adresse retenue : <b>${esc(loc.label)}</b>. <button class="linkbtn" type="button" id="notmystreet">Ce n'est pas ma rue</button></p>`;
   if (loc.kind === "coords") {
@@ -1580,52 +1766,6 @@ function wirePinAsk() {
     W("f-coords2").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); usePasted(W("f-coords2").value); } });
     W("f-coords2").addEventListener("paste", () => setTimeout(() => usePasted(W("f-coords2").value), 0));
   }
-}
-// The answer for one place: direct YES (with days), "pending" (sales will check) or NO.
-function decide(loc, res) {
-  // with strictYes, only places truly on the route get a direct YES; others near a road are checked by sales.
-  // A GPS pin inside a stop village (or one named on a route) counts like that village.
-  let pinVillage = [];
-  if (loc.kind === "coords") {
-    const p = nearestPlace(loc.lat, loc.lon);
-    if (p && Math.hypot(X(loc.lon) - p.x, Y(loc.lat) - p.y) <= p.h) pinVillage = evaluate({ kind: "village", label: p.name, lat: p.lat, lon: p.lon, h: p.h, place: p });
-  }
-  const pinInStop = x => pinVillage.some(v => v.r.id === x.r.id && (v.isStop || v.named));
-  const onRoute = x => !ORDER.strictYes || x.isStop || x.named || x.viaZone || x.inStopVillage || pinInStop(x);
-  const yesFixed = res.filter(x => x.status === "yes" && x.r.days.length && onRoute(x));
-  const borderline = res.filter(x => x.status === "part" || x.status === "check" || (x.status === "yes" && (!x.r.days.length || !onRoute(x))));
-  const days = [...new Set(yesFixed.flatMap(x => x.r.days))].filter(d => DOW[d] !== undefined).sort((a, b) => ((DOW[a] + 6) % 7) - ((DOW[b] + 6) % 7));
-  return { yesFixed, borderline, days, kind: yesFixed.length ? "yes" : borderline.length ? "pending" : "no" };
-}
-const PENDING = { yesFixed: [], borderline: [true], days: [], kind: "pending" };
-// The street and the village the client wrote may disagree: never promise a date on an uncertain match.
-function streetVillageDecision(d) {
-  if (st.pin) {                                         // a position more than 2 km from the chosen village: sales checks
-    if (st.place && Math.hypot(X(st.pin.lon) - st.place.x, Y(st.pin.lat) - st.place.y) - st.place.h > 2) return PENDING;
-    return d;
-  }
-  streetProblem();
-  if (st.streetSoft) return PENDING;                    // street not found in this village (client confirmed): sales checks
-  const f = st.streetFind;
-  if (!f) return d;
-  const conf = streetPlaceConflict(W("f-street").value.trim(), st.place.name);
-  if (conf.length) {                                    // street names another town: if the answer there differs, sales checks
-    const differs = conf.some(q => { const l = { kind: "village", label: q.name, lat: q.lat, lon: q.lon, h: q.h, place: q }, qd = decide(l, evaluateLoc(l).res); return qd.kind !== d.kind || qd.days.join() !== d.days.join(); });
-    if (differs) return PENDING;
-  }
-  if (f.rule === "near") {                              // street just across the village border: both must agree
-    const v = villageLoc(), vd = decide(v, evaluateLoc(v).res);
-    if (d.kind === "yes" && vd.kind === "yes") {
-      const days = d.days.filter(x => vd.days.includes(x));
-      return days.length ? { ...d, days } : PENDING;
-    }
-    return d.kind === "no" && vd.kind === "no" ? d : PENDING;
-  }
-  if (f.rule === "far") {                               // street only in other villages: if the answer there differs, sales checks
-    const differs = f.found.some(c => { const l = streetLoc(c.s), e = evaluateLoc(l), cd = decide(e.loc, e.res); return cd.kind !== d.kind || cd.days.join() !== d.days.join(); });
-    return differs ? PENDING : d;
-  }
-  return d;
 }
 function runCheck() {
   st.checkedKey = checkKey();
@@ -1986,34 +2126,8 @@ function start() {
   if (M.problems.length) { window.__dataErrors = (window.__dataErrors || []).concat(M.problems); return unavailable(); }   // wrong data must never give wrong answers
   try { history.replaceState({ step: 1 }, ""); } catch (e) {}
   loadForm(); setType(W("f-type").value); renderProducts(); setProgress(1); updateStreetLock(); renderQuartier();
-  W("f-quartier").addEventListener("change", () => { quartierChanged(); autoStreetCheck(); });
-  for (const ev of ["click", "keydown"]) W("f-street").addEventListener(ev, streetLockedTap);
-  W("f-village").addEventListener("blur", () => { if (st.place && !VS.length) W("f-village").value = villageFieldText(st.place); });
-  W("f-village").addEventListener("input", villageInput);
-  W("f-village").addEventListener("keydown", e => {
-    if (e.key === "ArrowDown") { vsel = Math.min(VS.length - 1, vsel + 1); renderVS(); e.preventDefault(); }
-    else if (e.key === "ArrowUp") { vsel = Math.max(0, vsel - 1); renderVS(); e.preventDefault(); }
-    else if (e.key === "Enter" && vsel >= 0) { pickVillage(vsel); e.preventDefault(); }
-  });
-  W("vsugg").addEventListener("click", e => { const li = e.target.closest("li[data-i]"); if (li) pickVillage(+li.dataset.i); });
+  wireStep1();
   for (const id of FIELDS) W(id).addEventListener("change", saveForm);
-  // the street message goes away as soon as the client starts correcting the street or the village
-  const clearStreetMsg = () => { err("street", ""); W("streetwa").hidden = true; W("quartierfix").hidden = true; };
-  W("f-street").addEventListener("input", () => { st.ignoreStreet = false; clearStreetMsg(); clearTimeout(streetTimer); streetTimer = setTimeout(() => autoStreetCheck("timer"), 1000); });
-  W("f-street").addEventListener("change", autoStreetCheck);
-  W("f-village").addEventListener("input", clearStreetMsg);
-  W("f-street").addEventListener("focus", () => {
-    const names = st.place ? villageStreetNames(st.place.name).filter(n => streetHasName(n) || listedLetterStreet(n, st.place.name)) : [];   // only the chosen quartier/village (owner)
-    if (W("streetlist").dataset.v !== (st.place ? st.place.name : "")) {
-      W("streetlist").innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join("");
-      W("streetlist").dataset.v = st.place ? st.place.name : "";
-    }
-  });
-  W("b-pin").onclick = askLocation;
-  W("f-coords").addEventListener("change", () => usePasted(W("f-coords").value));
-  W("use1").onclick = () => usePasted(W("f-coords").value);
-  W("f-coords").addEventListener("paste", () => setTimeout(() => usePasted(W("f-coords").value), 0));
-  W("n1").onclick = step1Next;
   W("b2").onclick = stepBack;
   W("n2").onclick = () => { if (!answerIsFresh()) { runCheck(); return; } renderProducts(); go(3); };
   W("b3").onclick = stepBack;
