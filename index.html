@@ -85,6 +85,7 @@ label.f .opt,.opt{font-weight:400;color:var(--muted);font-size:13px}
 .in:focus{outline:none;border-color:var(--green)}
 .in.err{border-color:var(--bad)}
 .errmsg{color:var(--bad);font-size:14px;margin:6px 0 0}
+.errmsg.soft{color:var(--warn);background:var(--warn-bg);border-radius:12px;padding:10px 12px;white-space:pre-line;font-size:15px}
 .errmsg:empty{display:none}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .fieldwrap{position:relative}
@@ -253,7 +254,7 @@ footer{color:var(--muted);font-size:12px;margin-top:6px;text-align:center}
   <section class="card step" id="step2" hidden aria-labelledby="h2s">
     <h2 id="h2s">Pouvons-nous vous livrer ?</h2>
     <div id="answer"></div>
-    <div class="cutoff"><span aria-hidden="true">⏰</span><span>Les commandes doivent être passées <b>au moins un jour avant la livraison, avant 19 h</b>.</span></div>
+    <div class="cutoff"><span aria-hidden="true">⏰</span><span>Les commandes doivent être passées <b>au moins un jour avant la livraison, avant <span class="cutoffh">13 h</span></b>.</span></div>
     <div id="datebox"></div>
     <div class="nav">
       <button class="btn ghost" type="button" id="b2">Retour</button>
@@ -337,7 +338,7 @@ window.addEventListener("error", e => { if (e.message) window.__dataErrors.push(
 const SETTINGS = {"roadFactor":1.3,"yesKm":0.5,"checkKm":1.0};
 const DRIVERS = {"RouteA":{"colour":"#ec4899","text":"#9d174d"},"RouteB":{"colour":"#9acd32","text":"#4d6b0f"}};
 const SCHEDULE = [{"driver":"RouteA","days":["Monday","Thursday"],"stops":["Eau Coulée","Camp Fouquereau","Rose Hill","Bagatelle","St Pierre"],"roads":["St Pierre – Rose Hill","Rose Hill – Eau Coulée"],"zone":true},{"driver":"RouteA","days":["Tuesday","Friday"],"stops":["Port Louis","Triolet","Plaine des Papayes","Grand Baie","Goodlands"],"roads":["Port Louis – Goodlands","Triolet – Plaine des Papayes","Port Louis – Les Pailles – Moka","Arsenal – Baie du Tombeau"],"zone":true},{"driver":"RouteA","days":["Wednesday","Saturday"],"stops":["Candos","Quatre Bornes","Sodnac","Palma","Flic en Flac"],"roads":["Flic en Flac – Sodnac","Sodnac – Henrietta"],"zone":true},{"driver":"RouteB","days":["Monday","Thursday"],"stops":["Baie du Cap","La Gaulette","Rivière Noire","Tamarin"],"roads":["Tamarin – Baie du Cap (coast)","Case Noyale – Chamarel – Baie du Cap"],"zone":false},{"driver":"RouteB","days":["Tuesday","Friday"],"stops":["Vieux Grand Port","Trou d'Eau Douce","Belle Mare","Camp Ithier","Poste de Flacq"],"roads":["Mahébourg – Belle Mare","Trou d'Eau Douce – Camp Ithier","Belle Mare – Poste de Flacq (coast)","Camp Ithier – Centre de Flacq – Poste de Flacq"],"zone":false},{"driver":"RouteB","days":["Wednesday","Saturday"],"stops":["L'Escalier","Plaine Magnien","Rose Belle","Nouvelle France","Rivière du Poste"],"roads":["Nouvelle France – Souillac","Mahébourg – Grand Bel Air – Mare d'Albert"],"zone":false},{"driver":"RouteB","days":[],"stops":[],"roads":["South coast road Baie du Cap – Souillac"],"zone":false}];
-const CLOSED_DATES = ["2026-12-25","2027-01-01","2027-01-02","2027-02-01","2027-03-12","2027-05-01","2027-08-15","2027-11-02","2027-12-25"];
+const CLOSED_DATES = ["2026-12-25","2027-01-01","2027-01-02","2027-01-22","2027-02-01","2027-02-06","2027-03-06","2027-03-10","2027-03-12","2027-04-07","2027-05-01","2027-09-05","2027-09-06","2027-10-29","2027-11-01","2027-11-02","2027-12-25"];
 const TOWNS = {"Port Louis":["Abercrombie","Bain des Dames","Bangladesh","Barracks","Bell Village","Briquetterie","Camp Chapelon","Camp Yoloff","Carreau Lalo","Caudan","Caudan Waterfront","Champ de Mars","Chinatown","Cité la Cure","Cité Roche Bois","Cité Vallijée","La Butte","Les Pailles","Mer Rouge","Morcellement Almadina","Morcellement Le Rock","Morcellement Raffray","Nicolay","Plaine Lauzun","Plaine Verte","Pointe aux Sables","Port Louis","Roche Bois","Roche Bois (West)","Sorèze","Ste Croix","Tranquebar","Vallée des Prêtres","Vallée Pitot","Victoria"],"Beau Bassin–Rose Hill":["Barkly","Beau Bassin","Belle Étoile","Camp Levieux","Chebel","Coromandel","Mare Gravier","Montréal","Plaisance","Roches Brunes","Rose Hill","Stanley","Trèfles"],"Quatre Bornes":["Bassin","Belle Rose (Quatre Bornes)","Candos","Cité Kennedy","La Louise","La Source","Morcellement Saint-Jean","Palma","Quatre Bornes","Sodnac","St Jean","Trianon"],"Vacoas-Phoenix":["Belle Terre","Camp Fouquereau","Castel","Cinq Arpents","Clairfonds","Glen Park","Henrietta","Hermitage","Highlands","Holyrood","La Caverne","La Marie","Mesnil","Paillote","Petit Camp","Phoenix","Quinze Cantons","Solferino","St Paul","Tres bon","Vacoas","Vingta"],"Curepipe":["Curepipe","Eau Coulée","Floréal","La Vigie"]};
 const PLACES = [
 ["Abercrombie",-20.14749,57.52204,1.0],
@@ -738,7 +739,7 @@ const PLACES = [
 const ORDER = {
   brand: "Volia",
   minKg: 15,
-  cutoffHour: 19,          // 7 pm, Mauritius time
+  cutoffHour: 13,          // 1 pm, Mauritius time (owner, 10 Dec 2026; the live value comes from the sheet, Réglages)
   daysAhead: 1,            // order at least 1 day before delivery
   datesToOffer: 4,
   strictYes: true,         // DEMO (owner, 26 Nov 2026): direct YES only for stop villages, places named on a route
@@ -1176,10 +1177,10 @@ const TXT = {
   streetConflict: (list, v) => `Votre rue mentionne ${list}, mais le village/ville choisi est ${v}. Merci de corriger la rue ou le village/ville.`,
   otherQuartierOne: (name, q, here) => `« ${name} » se trouve dans le quartier ${q}, pas ${prepA(here)}. Voulez-vous changer de quartier ?`,
   otherQuartierMany: (name, town, list) => `« ${name} » se trouve dans plusieurs quartiers de ${town} : ${list}. Choisissez votre quartier :`,
-  foundIn: (n, list) => ` Nous la trouvons dans ${n > 1 ? "ces villages/villes" : "ce village/ville"} : ${list}`,
-  notFound: (t, place, elsewhere) => `Nous ne trouvons pas « ${t} » ${prepA(place)}.${elsewhere} Vérifiez la rue et le village/ville, ou choisissez votre rue dans les suggestions. Si votre adresse est correcte, appuyez sur « Vérifier la livraison » : notre service commercial vérifiera votre adresse avant de confirmer.`,
+  foundIn: (n, list) => ` Une rue de ce nom existe ${n > 1 ? "dans ces villages/villes" : "dans ce village/ville"} : ${list}`,
+  notFound: (t, place, elsewhere) => `Votre adresse n'est pas dans notre liste.${elsewhere}\nVous pouvez quand même passer votre commande : appuyez sur « Choisir les produits ». Notre service commercial vérifiera votre adresse et vous confirmera le jour de livraison sur WhatsApp.`,
   yesChoose: "Oui, choisir", writeStreetNow: "Merci d'écrire maintenant le nom de votre rue.",
-  waHelp: "Besoin d'aide ? Écrivez-nous sur WhatsApp",
+  waHelp: null,   // owner, 10 Dec 2026: no WhatsApp help button on step 1 (sales verify every order anyway)
   waStreetMsg: (street, village, name, biz, phone) => `Bonjour ${ORDER.brand}, je souhaite commander mais ma rue n'est pas reconnue sur la page de commande.\nRue : ${street}\nVillage/ville : ${village}\nNom : ${name}${biz ? " (" + biz + ")" : ""}\nTéléphone : ${phone}`,
   yourPosition: "votre position exacte", and: "et",
 };
@@ -1197,7 +1198,7 @@ function muMidnight(y, m, d) { return Date.UTC(y, m, d) - MU_OFFSET; }      // r
 function isoDay(ms) { const p = muParts(ms); return `${p.y}-${String(p.m + 1).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`; }
 function fmtDay(ms) { if (!ms) return "date à confirmer"; const p = muParts(ms); return `${DNAME[p.dow]} ${p.d === 1 ? "1er" : p.d} ${MNAME[p.m]}`; }
 let closed = new Set();   // filled in start() once the data is known to be loaded
-// next delivery dates on the given weekdays whose order deadline (day before, 7 pm) has not passed, skipping closed days
+// next delivery dates on the given weekdays whose order deadline (day before, ORDER.cutoffHour) has not passed, skipping closed days
 function deliveryDates(dayNames, count) {
   const want = new Set(dayNames.map(n => DOW[n])), now = nowMs(), t = muParts(now), out = [];
   for (let k = 1; k <= 56 && out.length < count; k++) {
@@ -1209,6 +1210,7 @@ function deliveryDates(dayNames, count) {
   return out;
 }
 const hourTxt = h => h + " h";
+function showCutoff() { document.querySelectorAll(".cutoffh").forEach(e => { e.textContent = hourTxt(ORDER.cutoffHour); }); }
 
 function frSpace(t) { return String(t || "").replace(/ ([?:;!»])/g, "\u00a0$1").replace(/« /g, "«\u00a0"); }
 function err(id, msg) {
@@ -1378,7 +1380,8 @@ function listedLetterStreet(text, village) {
   });
 }
 // Owner's rules: a town written in the street must be the chosen village (blocked otherwise); a street we cannot
-// find in the village is shown once, and a second tap continues without a date (the sales team verifies).
+// find in the village gets a yellow note; the client may then order without a date (the sales team verifies).
+// A village we don't deliver keeps its "no" answer (review 10 Dec 2026).
 function streetProblem() {
   st.streetUnknown = false; st.streetSoft = false; st.quartierOffer = null;
   const t = W("f-street").value.trim();
@@ -1394,7 +1397,11 @@ function streetProblem() {
   }
   if (st.place && findStreet(t, st.place.name).rule === "in" && !exactElsewhere(t)) return "";   // a known street of this village (even "Mauritius Street")
   if (st.place && listedLetterStreet(t, st.place.name)) return "";        // "Street D", "U Street" of this village
-  if (!streetHasName(t)) return TXT.streetIncomplete;
+  const incomplete = !streetHasName(t);
+  if (incomplete) {
+    st.incompleteKey = norm(t) + "|" + (st.place ? st.place.name : "");
+    if (st.incompleteSeen !== st.incompleteKey) return TXT.streetIncomplete;   // shown once; then the sales team verifies (review 10 Dec 2026)
+  }
   if (!st.place) return "";                                      // the village message is shown instead
   const v = st.place.name;
   const conf = streetPlaceConflict(t, v);
@@ -1407,7 +1414,7 @@ function streetProblem() {
   }
   if (f.rule === "in") return "";
   // a street of another quartier of the same town: offer to switch the quartier (owner: never accepted as it is)
-  if (town && f.found) {
+  if (town && f.found && !incomplete) {
     let name = bestFoundName(t, f.found);                          // the street's real name ("Abattoir Road" for "abatoir road")
     let qs = exactInTown(name, town, st.place);                    // only the quartiers that have this very street
     if (!qs.length) qs = [...new Set(f.found.map(x => M.byName.get(norm(x.area))).filter(q => q && q !== st.place && townOf(q) === town))];
@@ -1418,10 +1425,19 @@ function streetProblem() {
   }
   if (f.rule === "near") return "";                             // just across the border of a village outside this town
   if (!villageStreetNames(v).length) return "";                 // no street list for this village: cannot check
+  if (villageAnswersNo(st.place)) return "";                  // not delivered there: step 2 says so (with WhatsApp), no invitation to order
   st.streetUnknown = true; st.streetSoft = true; st.streetKey = norm(t) + "|" + v;
-  if (st.streetAccepted === st.streetKey) return "";            // second tap: continue, the sales team verifies
-  const elsewhere = f.found && f.found.length ? TXT.foundIn(f.found.length, f.found.slice(0, 4).map(x => { const q = M.byName.get(norm(x.area)); return q ? placeLabel(q) : x.area; }).join(", ") + (f.found.length > 4 ? "…" : ".")) : "";
-  return TXT.notFound(t, placeAddr(st.place), elsewhere);
+  const elsewhere = f.found && f.found.length && !incomplete ? TXT.foundIn(f.found.length, f.found.slice(0, 4).map(x => { const q = M.byName.get(norm(x.area)); return q ? placeLabel(q) : x.area; }).join(", ") + (f.found.length > 4 ? "…" : ".")) : "";
+  st.streetNote = TXT.notFound(t, placeAddr(st.place), elsewhere);
+  if (st.streetAccepted === st.streetKey) return "";            // note seen: the client may order, the sales team verifies
+  return st.streetNote;
+}
+// the village alone answers "we don't deliver" (cached per place)
+const VILLAGE_NO = new Map();
+function villageAnswersNo(p) {
+  if (!p) return false;
+  if (!VILLAGE_NO.has(p.name)) { const l = { kind: "village", label: p.name, lat: p.lat, lon: p.lon, h: p.h, place: p }; VILLAGE_NO.set(p.name, decide(l, evaluateLoc(l).res).kind === "no"); }
+  return VILLAGE_NO.get(p.name);
 }
 // the typed street, written as in our lists (numbers and Road/Lane kept), to compare exact names
 function exactKey(x) { return streetWords(x).filter(w => !STREET_NOISE.has(w)).join(" "); }
@@ -1465,9 +1481,17 @@ function autoStreetCheck(e) {
   const t = W("f-street").value.trim();
   if (!t || (!st.place && !st.pin)) return;
   const sp = streetProblem();
-  if (sp) { err("street", sp); if (st.streetSoft && fromTimer) st.streetAccepted = st.streetKey; }   // shown for a moment: the next "Vérifier" continues
+  if (sp) {
+    err("street", sp);
+    if (fromTimer) { if (st.streetSoft) st.streetAccepted = st.streetKey; if (sp === TXT.streetIncomplete) st.incompleteSeen = st.incompleteKey; }
+    else if (st.streetSoft) {                                   // shown by leaving the field or changing the place: seen after a moment
+      const k = st.streetKey;
+      setTimeout(() => { if (st.streetKey === k && st.streetSoft && W("e-street").textContent) { st.streetAccepted = k; if (typeof onStreetMsg === "function") onStreetMsg(); } }, 600);
+    }
+  }
   else if (!st.streetSoft) err("street", "");
   showStreetWhatsApp(); showQuartierFix();
+  if (typeof onStreetMsg === "function") onStreetMsg();
 }
 // the street is in another quartier: one tap switches the quartier (the client confirms it)
 function showQuartierFix() {
@@ -1635,9 +1659,10 @@ function wireStep1() {
   W("f-village").addEventListener("blur", () => setTimeout(closeVS, 200));   // after a tap on a suggestion
   for (const id of ["f-street", "f-coords"]) W(id).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (id === "f-coords") usePasted(W(id).value); else if (!(SS.length && ssel >= 0)) { clearTimeout(streetTimer); closeSS(); step1Next(); } } });
   // the street message goes away as soon as the client starts correcting the street or the village
-  const clearStreetMsg = () => { err("street", ""); W("streetwa").hidden = true; W("quartierfix").hidden = true; };
+  const clearStreetMsg = () => { err("street", ""); W("streetwa").hidden = true; W("quartierfix").hidden = true; if (typeof onStreetMsg === "function") onStreetMsg(); };
   W("f-street").addEventListener("input", () => { st.ignoreStreet = false; clearStreetMsg(); clearTimeout(streetTimer); streetTimer = setTimeout(() => { if (!(SS.length && document.activeElement === W("f-street"))) autoStreetCheck("timer"); }, 1000); });   // not while the client is still choosing from the list
-  W("f-street").addEventListener("change", autoStreetCheck);
+  W("f-street").addEventListener("change", () => { clearTimeout(streetTimer); streetTimer = setTimeout(autoStreetCheck, 250); });   // after the tap that left the field (review 10 Dec 2026)
+  for (const id of ["n1", "quartierfix"]) W(id).addEventListener("mousedown", e => e.preventDefault());   // a tap here does not first blur the street (which moved the button)
   W("f-village").addEventListener("input", clearStreetMsg);
   W("f-street").addEventListener("focus", streetSuggest);
   W("f-street").addEventListener("input", streetSuggest);
@@ -1676,7 +1701,10 @@ function loadForm() {
 }
 
 // ---------- step navigation (the phone's Back button goes to the previous step) ----------
-function setProgress(n) { for (const li of W("progress").children) { const k = +li.dataset.s; li.className = k < n ? "done" : k === n ? "on" : ""; } }
+function setProgress(n) {
+  const skip2 = n >= 3 && st.mode === "pending" && streetSkip();   // step 2 was skipped (street not in our list)
+  for (const li of W("progress").children) { const k = +li.dataset.s; li.className = k === 2 && skip2 ? "" : k < n ? "done" : k === n ? "on" : ""; }
+}
 function go(n, fromHistory) {
   if (n >= 2 && n <= 4 && !st.guarding && !step1Valid()) {   // never past step 1 with incomplete details
     st.guarding = true;
@@ -1698,13 +1726,15 @@ window.addEventListener("popstate", e => {
   if (n >= 2 && !step1Valid()) n = 1;                        // details missing or incomplete
   if (n >= 2 && st.checkedKey !== checkKey()) { runCheck(); n = 2; }   // details changed: check again, show the new answer
   if (n >= 3 && !answerIsFresh()) n = 2;                    // products only after a valid answer
+  if (n === 2 && st.step === 3 && st.mode === "pending" && streetSkip()) n = 1;   // step 2 was skipped: Back goes to the details
   if (n === 3) renderProducts();
   if (n === 4) W("summary").innerHTML = summaryHtml();
   go(n, true);
 });
 
 function stepBack() {   // use the browser history when it matches, otherwise just show the previous step
-  if (history.state && history.state.step === st.step && st.step > 1) history.back(); else go(Math.max(1, st.step - 1), true);
+  const prev = st.step === 3 && st.mode === "pending" && streetSkip() ? 1 : st.step - 1;   // step 2 was skipped
+  if (history.state && history.state.step === st.step && st.step > 1) history.back(); else go(Math.max(1, prev), true);
 }
 
 // ---------- step 1: details ----------
@@ -1728,15 +1758,32 @@ function step1Next() {
   if (!st.place && v("village")) { const s = search(v("village")).find(x => x.loc.kind === "village"); if (s && [s.loc.place.name].concat(s.loc.place.aliases || []).some(n => norm(n) === norm(v("village")))) st.place = s.loc.place; }
   if (!st.place && !st.pin) { err("village", "Choisissez votre village ou ville dans la liste, ou ajoutez votre position exacte."); ok = false; } else err("village", "");
   const sp = streetProblem();
-  if (sp) { err("street", sp); ok = false; if (st.streetSoft) st.streetAccepted = st.streetKey; } else err("street", "");
-  showStreetWhatsApp(); showQuartierFix();
+  clearTimeout(streetTimer);
+  if (sp) { err("street", sp); ok = false; if (st.streetSoft) st.streetAccepted = st.streetKey; if (sp === TXT.streetIncomplete) st.incompleteSeen = st.incompleteKey; } else if (!st.streetSoft) err("street", "");
+  showStreetWhatsApp(); showQuartierFix(); onStreetMsg();
   if (!ok) {   // focus the first problem in page order
     const els = [...document.querySelectorAll("#step1 .err")].concat(!ctype() ? [document.querySelector("input[name=ctype]")] : []);
     els.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING) ? 1 : -1);
     if (els[0]) els[0].focus();
     return;
   }
-  saveForm(); runCheck(); go(2);
+  saveForm(); runCheck();
+  if (st.mode === "pending" && streetSkip()) { renderProducts(); go(3); return; }   // owner, 10 Dec 2026: no step 2 for an unknown street
+  go(2);
+}
+// The street is not in our list and the client has seen the note: they can order at once, sales verify the address
+// (owner, 10 Dec 2026). The step-1 button then says "Choisir les produits" and step 2 is skipped.
+function streetSkip() {
+  return !!(st.streetSoft && st.streetAccepted === st.streetKey && !st.pin && st.place
+    && st.streetKey === norm(W("f-street").value.trim()) + "|" + st.place.name);   // still the same street and village
+}
+function onPinChange() { onStreetMsg(); }   // called by setPin/clearPin
+function onStreetMsg() {
+  if (streetSkip() && !W("e-street").textContent && st.streetNote) err("street", st.streetNote);   // keep the note while the street is unchanged
+  const soft = !!(st.streetSoft && W("e-street").textContent);
+  W("e-street").classList.toggle("soft", soft);
+  if (soft) W("f-street").classList.remove("err");   // a note, not an error: no red border
+  W("n1").textContent = soft && streetSkip() ? "Choisir les produits" : "Vérifier la livraison";
 }
 
 // ---------- step 2: delivery check ----------
@@ -1751,21 +1798,6 @@ function addrLine(loc) {
     return `<p class="sub" style="margin:0 0 12px">Adresse retenue : votre position exacte, ${esc(prepDe(nearestPlace(loc.lat, loc.lon).name, "près"))}. <button class="linkbtn" type="button" id="nopin">Retirer la position</button>${warn}</p>`;
   }
   return "";
-}
-function pinAsk() {
-  return `<div class="row"><button class="btn ghost small" type="button" id="pin2">📍 Utiliser ma position actuelle</button></div>
-    <p class="sub" style="margin:6px 0 0">Seulement si vous êtes en ce moment à votre commerce.</p>
-    <div id="paste2" hidden><label class="f" for="f-coords2">Ou collez votre position depuis Google Maps</label>
-      <div class="row"><input class="in" id="f-coords2" placeholder="ex. -20.1950, 57.4820" style="flex:1;min-width:0"><button class="btn ghost small" type="button" id="use2">Vérifier</button></div></div>
-    <div class="pinstate" id="pin2state" aria-live="polite"></div>`;
-}
-function wirePinAsk() {
-  if (W("pin2")) W("pin2").onclick = askLocation;
-  if (W("use2")) W("use2").onclick = () => usePasted(W("f-coords2").value);
-  if (W("f-coords2")) {
-    W("f-coords2").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); usePasted(W("f-coords2").value); } });
-    W("f-coords2").addEventListener("paste", () => setTimeout(() => usePasted(W("f-coords2").value), 0));
-  }
 }
 function runCheck() {
   st.checkedKey = checkKey();
@@ -1786,13 +1818,11 @@ function runCheck() {
   } else if (yesFixed.length || borderline.length) {
     st.mode = "pending"; st.routes = days;
     if (!st.pin && !yesFixed.length) {
-      ans.innerHTML = addrLine(loc) + `<div class="answer a-maybe"><h3>Notre service commercial va vérifier et vous confirmer</h3></div>`
-        + pinAsk() + `<p class="sub" style="margin-top:10px">Partager votre position est optionnel — notre service commercial vérifiera et vous confirmera votre jour de livraison.</p>`;
-      wirePinAsk();
+      ans.innerHTML = addrLine(loc) + `<div class="answer a-maybe"><h3>Notre service commercial va vérifier et vous confirmer</h3><p>Vous pouvez quand même passer votre commande&nbsp;: appuyez sur «&nbsp;Choisir les produits&nbsp;». Notre service commercial vérifiera votre adresse et vous confirmera le jour de livraison sur WhatsApp.</p></div>`;
     } else {
       ans.innerHTML = addrLine(loc) + `<div class="answer a-maybe"><h3>Nous pouvons prendre votre commande</h3><p>${yesFixed.length ? "Aucune date n'est disponible pour le moment. " : ""}Notre service commercial vérifiera et vous confirmera le jour de livraison sur WhatsApp après votre commande.</p></div>`;
     }
-    W("n2").hidden = false; W("n2").textContent = "Continuer — confirmation par notre service commercial";
+    W("n2").hidden = false; W("n2").textContent = "Choisir les produits";
   } else {
     st.mode = "no";
     const msg = encodeURIComponent(`Bonjour ${ORDER.brand}, mon commerce se trouve ${prepA(where)}. Livrez-vous chez moi pour une grosse commande ?`);
@@ -2067,6 +2097,7 @@ async function sendOrder() {
   if (ans && ans.ok) return showDone(ans);
   if (ans && ans.code === "date_closed") {
     W("n4").disabled = false; W("n4").textContent = "Envoyer ma commande pour vérification";
+    if (ORDER.scriptUrl) await loadConfig();   // the server's cut-off may differ from the one shown
     runCheck(); go(2);
     W("answer").insertAdjacentHTML("afterbegin", `<div class="answer a-maybe"><p>${esc(ans.message)}</p></div>`);
     return;
@@ -2081,13 +2112,16 @@ async function loadConfig() {
     const c = await r.json();
     if (!c.ok || !Array.isArray(c.products) || !c.products.length) return;
     PRODUCTS.splice(0, PRODUCTS.length, ...c.products.map(p => ({ name: String(p.name), price: Number(p.price) })));
+    const oldCut = ORDER.cutoffHour, oldDays = ORDER.daysAhead;
     for (const [k, v] of [["minKg", c.minKg], ["minKgPerProduct", c.minKgPerProduct], ["maxKgPerProduct", c.maxKgPerProduct], ["cutoffHour", c.cutoffHour], ["daysAhead", c.daysAhead]])
       if (typeof v === "number" && isFinite(v)) ORDER[k] = v;
     if (/^230\d{8}$/.test(c.whatsapp || "")) ORDER.whatsapp = c.whatsapp;
     if (!(parseFloat(c.version) >= 1.2)) ORDER.scriptTooOld = true;   // the new script is not deployed yet
     if (typeof c.now === "number" && isFinite(c.now) && Math.abs(c.now - Date.now()) > 120000) clockSkew = c.now - Date.now();
     for (const k of Object.keys(st.qty)) if (!PRODUCTS.some(p => p.name === k)) delete st.qty[k];
-    renderProducts();
+    showCutoff();
+    if (!(st.step === 3 && W("products").contains(document.activeElement))) renderProducts();   // keep the cursor in a quantity box
+    if (st.step === 2 && (ORDER.cutoffHour !== oldCut || ORDER.daysAhead !== oldDays)) runCheck();
   } catch (e) { console.warn("Products from the sheet not loaded; using the built-in list.", e); }
 }
 
